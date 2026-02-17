@@ -1,0 +1,2023 @@
+diff --git a/common/devtools/chromium/v142/BUILD.bazel b/common/devtools/chromium/v145/BUILD.bazel
+similarity index 100%
+rename from common/devtools/chromium/v142/BUILD.bazel
+rename to common/devtools/chromium/v145/BUILD.bazel
+diff --git a/common/devtools/chromium/v142/browser_protocol.pdl b/common/devtools/chromium/v145/browser_protocol.pdl
+similarity index 96%
+rename from common/devtools/chromium/v142/browser_protocol.pdl
+rename to common/devtools/chromium/v145/browser_protocol.pdl
+index f81c8cc..c8e8690 100644
+--- a/common/devtools/chromium/v142/browser_protocol.pdl
++++ b/common/devtools/chromium/v145/browser_protocol.pdl
+@@ -383,8 +383,8 @@ experimental domain Animation
+       number endDelay
+       # `AnimationEffect`'s iteration start.
+       number iterationStart
+-      # `AnimationEffect`'s iterations.
+-      number iterations
++      # `AnimationEffect`'s iterations. Omitted if the value is infinite.
++      optional number iterations
+       # `AnimationEffect`'s iteration duration.
+       # Milliseconds for time based animations and
+       # percentage [0 - 100] for scroll driven animations
+@@ -916,12 +916,16 @@ experimental domain Audits
+       FormInputWithNoLabelError
+       FormAutocompleteAttributeEmptyError
+       FormEmptyIdAndNameAttributesForInputError
+-      FormAriaLabelledByToNonExistingId
++      FormAriaLabelledByToNonExistingIdError
+       FormInputAssignedAutocompleteValueToIdOrNameAttributeError
+-      FormLabelHasNeitherForNorNestedInput
++      FormLabelHasNeitherForNorNestedInputError
+       FormLabelForMatchesNonExistingIdError
+       FormInputHasWrongButWellIntendedAutocompleteValueError
+       ResponseWasBlockedByORB
++      NavigationEntryMarkedSkippable
++      AutofillAndManualTextPolicyControlledFeaturesInfo
++      AutofillPolicyControlledFeatureInfo
++      ManualTextPolicyControlledFeatureInfo
+ 
+   # Depending on the concrete errorType, different properties are set.
+   type GenericIssueDetails extends object
+@@ -1142,6 +1146,51 @@ experimental domain Audits
+       # Applies to NoisedCanvasReadback issue type.
+       optional SourceCodeLocation sourceCodeLocation
+ 
++  type PermissionElementIssueType extends string
++    enum
++      InvalidType
++      FencedFrameDisallowed
++      CspFrameAncestorsMissing
++      PermissionsPolicyBlocked
++      PaddingRightUnsupported
++      PaddingBottomUnsupported
++      InsetBoxShadowUnsupported
++      RequestInProgress
++      UntrustedEvent
++      RegistrationFailed
++      TypeNotSupported
++      InvalidTypeActivation
++      SecurityChecksFailed
++      ActivationDisabled
++      GeolocationDeprecated
++      InvalidDisplayStyle
++      NonOpaqueColor
++      LowContrast
++      FontSizeTooSmall
++      FontSizeTooLarge
++      InvalidSizeValue
++
++  # This issue warns about improper usage of the <permission> element.
++  type PermissionElementIssueDetails extends object
++    properties
++      PermissionElementIssueType issueType
++      # The value of the type attribute.
++      optional string type
++      # The node ID of the <permission> element.
++      optional DOM.BackendNodeId nodeId
++      # True if the issue is a warning, false if it is an error.
++      optional boolean isWarning
++
++      # Fields for message construction:
++      # Used for messages that reference a specific permission name
++      optional string permissionName
++      # Used for messages about occlusion
++      optional string occluderNodeInfo
++      # Used for messages about occluder's parent
++      optional string occluderParentNodeInfo
++      # Used for messages about activation disabled reason
++      optional string disableReason
++
+   # A unique identifier for the type of issue. Each type may use one of the
+   # optional fields in InspectorIssueDetails to convey more specific
+   # information about the kind of issue.
+@@ -1174,6 +1223,7 @@ experimental domain Audits
+       SRIMessageSignatureIssue
+       UnencodedDigestIssue
+       UserReidentificationIssue
++      PermissionElementIssue
+ 
+   # This struct holds a list of optional fields with additional information
+   # specific to the kind of issue. When adding a new issue code, please also
+@@ -1206,6 +1256,7 @@ experimental domain Audits
+       optional SRIMessageSignatureIssueDetails sriMessageSignatureIssueDetails
+       optional UnencodedDigestIssueDetails unencodedDigestIssueDetails
+       optional UserReidentificationIssueDetails userReidentificationIssueDetails
++      optional PermissionElementIssueDetails permissionElementIssueDetails
+ 
+   # A unique id for a DevTools inspector issue. Allows other entities (e.g.
+   # exceptions, CDP message, console messages, etc.) to reference an issue.
+@@ -1735,7 +1786,9 @@ domain Browser
+       idleDetection
+       keyboardLock
+       localFonts
++      localNetwork
+       localNetworkAccess
++      loopbackNetwork
+       midi
+       midiSysex
+       nfc
+@@ -1789,24 +1842,25 @@ domain Browser
+       closeTabSearch
+       openGlic
+ 
+-  # Set permission settings for given requesting and embedding origins.
++  # Set permission settings for given embedding and embedded origins.
+   experimental command setPermission
+     parameters
+       # Descriptor of permission to override.
+       PermissionDescriptor permission
+       # Setting of the permission.
+       PermissionSetting setting
+-      # Requesting origin the permission applies to, all origins if not specified.
++      # Embedding origin the permission applies to, all origins if not specified.
+       optional string origin
+-      # Embedding origin the permission applies to. It is ignored unless the requesting origin is
+-      # present and valid. If the requesting origin is provided but the embedding origin isn't, the
+-      # requesting origin is used as the embedding origin.
+-      optional string embeddingOrigin
++      # Embedded origin the permission applies to. It is ignored unless the embedding origin is
++      # present and valid. If the embedding origin is provided but the embedded origin isn't, the
++      # embedding origin is used as the embedded origin.
++      optional string embeddedOrigin
+       # Context to override. When omitted, default browser context is used.
+       optional BrowserContextID browserContextId
+ 
+-  # Grant specific permissions to the given origin and reject all others.
+-  experimental command grantPermissions
++  # Grant specific permissions to the given origin and reject all others. Deprecated. Use
++  # setPermission instead.
++  experimental deprecated command grantPermissions
+     parameters
+       array of PermissionType permissions
+       # Origin the permission applies to, all origins if not specified.
+@@ -2050,8 +2104,6 @@ experimental domain CSS
+   depends on DOM
+   depends on Page
+ 
+-  type StyleSheetId extends string
+-
+   # Stylesheet type: "injected" for stylesheets injected via extension, "user-agent" for user-agent
+   # stylesheets, "inspector" for stylesheets created by the inspector (i.e. those holding the "via
+   # inspector" rules), "regular" for regular stylesheets.
+@@ -2144,7 +2196,7 @@ experimental domain CSS
+   type CSSStyleSheetHeader extends object
+     properties
+       # The stylesheet identifier.
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       # Owner frame identifier.
+       Page.FrameId frameId
+       # Stylesheet resource URL. Empty if this is a constructed stylesheet created using
+@@ -2192,7 +2244,7 @@ experimental domain CSS
+     properties
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Rule selector data.
+       SelectorList selectorList
+       # Array of selectors from ancestor style rules, sorted by distance from the current rule.
+@@ -2241,7 +2293,7 @@ experimental domain CSS
+     properties
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       # Offset of the start of the rule (including selector) from the beginning of the stylesheet.
+       number startOffset
+       # Offset of the end of the rule body from the beginning of the stylesheet.
+@@ -2289,7 +2341,7 @@ experimental domain CSS
+     properties
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # CSS properties in the style.
+       array of CSSProperty cssProperties
+       # Computed values for all shorthands found in the style.
+@@ -2342,7 +2394,7 @@ experimental domain CSS
+       # available).
+       optional SourceRange range
+       # Identifier of the stylesheet containing this object (if exists).
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Array of media queries.
+       optional array of MediaQuery mediaList
+ 
+@@ -2377,7 +2429,7 @@ experimental domain CSS
+       # available).
+       optional SourceRange range
+       # Identifier of the stylesheet containing this object (if exists).
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Optional name for the container.
+       optional string name
+       # Optional physical axes queried for the container.
+@@ -2400,7 +2452,7 @@ experimental domain CSS
+       # available).
+       optional SourceRange range
+       # Identifier of the stylesheet containing this object (if exists).
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+ 
+   # CSS Scope at-rule descriptor.
+   experimental type CSSScope extends object
+@@ -2411,7 +2463,7 @@ experimental domain CSS
+       # available).
+       optional SourceRange range
+       # Identifier of the stylesheet containing this object (if exists).
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+ 
+   # CSS Layer at-rule descriptor.
+   experimental type CSSLayer extends object
+@@ -2422,7 +2474,7 @@ experimental domain CSS
+       # available).
+       optional SourceRange range
+       # Identifier of the stylesheet containing this object (if exists).
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+ 
+   # CSS Starting Style at-rule descriptor.
+   experimental type CSSStartingStyle extends object
+@@ -2431,7 +2483,7 @@ experimental domain CSS
+       # available).
+       optional SourceRange range
+       # Identifier of the stylesheet containing this object (if exists).
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+ 
+   # CSS Layer data.
+   experimental type CSSLayerData extends object
+@@ -2500,7 +2552,7 @@ experimental domain CSS
+     properties
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Parent stylesheet's origin.
+       StyleSheetOrigin origin
+       # Associated style declaration.
+@@ -2513,7 +2565,7 @@ experimental domain CSS
+       Value name
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Parent stylesheet's origin.
+       StyleSheetOrigin origin
+       # Associated style declaration.
+@@ -2536,17 +2588,31 @@ experimental domain CSS
+       boolean inherits
+       string syntax
+ 
+-
+-  # CSS font-palette-values rule representation.
+-  type CSSFontPaletteValuesRule extends object
++  # CSS generic @rule representation.
++  type CSSAtRule extends object
+     properties
++      # Type of at-rule.
++      enum type
++        font-face
++        font-feature-values
++        font-palette-values
++      # Subsection of font-feature-values, if this is a subsection.
++      optional enum subsection
++        # LINT.IfChange(FontVariantAlternatesFeatureType)
++        swash
++        annotation
++        ornaments
++        stylistic
++        styleset
++        character-variant
++        # LINT.ThenChange(//third_party/blink/renderer/core/inspector/inspector_style_sheet.cc:FontVariantAlternatesFeatureType,//third_party/blink/renderer/core/inspector/inspector_css_agent.cc:FontVariantAlternatesFeatureType)
++      # Associated name, if applicable.
++      optional Value name
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Parent stylesheet's origin.
+       StyleSheetOrigin origin
+-      # Associated font palette name.
+-      Value fontPaletteName
+       # Associated style declaration.
+       CSSStyle style
+ 
+@@ -2555,7 +2621,7 @@ experimental domain CSS
+     properties
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Parent stylesheet's origin.
+       StyleSheetOrigin origin
+       # Associated property name.
+@@ -2600,7 +2666,7 @@ experimental domain CSS
+       Value name
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Parent stylesheet's origin.
+       StyleSheetOrigin origin
+       # List of parameters.
+@@ -2613,7 +2679,7 @@ experimental domain CSS
+     properties
+       # The css style sheet identifier (absent for user agent stylesheet and user-specified
+       # stylesheet rules) this rule came from.
+-      optional StyleSheetId styleSheetId
++      optional DOM.StyleSheetId styleSheetId
+       # Parent stylesheet's origin.
+       StyleSheetOrigin origin
+       # Associated key text.
+@@ -2625,7 +2691,7 @@ experimental domain CSS
+   type StyleDeclarationEdit extends object
+     properties
+       # The css style sheet identifier.
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       # The range of the style text in the enclosing stylesheet.
+       SourceRange range
+       # New style text.
+@@ -2636,7 +2702,7 @@ experimental domain CSS
+   command addRule
+     parameters
+       # The css style sheet identifier where a new rule should be inserted.
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       # The text of a new rule.
+       string ruleText
+       # Text position of a new rule in the target style sheet.
+@@ -2652,7 +2718,7 @@ experimental domain CSS
+   # Returns all class names from specified stylesheet.
+   command collectClassNames
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+     returns
+       # Class name list.
+       array of string classNames
+@@ -2669,7 +2735,7 @@ experimental domain CSS
+       optional boolean force
+     returns
+       # Identifier of the created "via-inspector" stylesheet.
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+ 
+   # Disables the CSS agent for the given page.
+   command disable
+@@ -2808,8 +2874,8 @@ experimental domain CSS
+       optional array of CSSPropertyRule cssPropertyRules
+       # A list of CSS property registrations matching this node.
+       optional array of CSSPropertyRegistration cssPropertyRegistrations
+-      # A font-palette-values rule matching this node.
+-      optional CSSFontPaletteValuesRule cssFontPaletteValuesRule
++      # A list of simple @rules matching this node or its pseudo-elements.
++      optional array of CSSAtRule cssAtRules
+       # Id of the first parent element that does not have display: contents.
+       experimental optional DOM.NodeId parentLayoutNodeId
+       # A list of CSS at-function rules referenced by styles of this node.
+@@ -2837,7 +2903,7 @@ experimental domain CSS
+   # Returns the current textual content for a stylesheet.
+   command getStyleSheetText
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+     returns
+       # The stylesheet text.
+       string text
+@@ -2856,7 +2922,7 @@ experimental domain CSS
+   # returns an array of locations of the CSS selector in the style sheet.
+   experimental command getLocationForSelector
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       string selectorText
+     returns
+       array of SourceRange ranges
+@@ -2899,7 +2965,7 @@ experimental domain CSS
+   # Modifies the property rule property name.
+   command setPropertyRulePropertyName
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       SourceRange range
+       string propertyName
+     returns
+@@ -2909,7 +2975,7 @@ experimental domain CSS
+   # Modifies the keyframe rule key text.
+   command setKeyframeKey
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       SourceRange range
+       string keyText
+     returns
+@@ -2919,7 +2985,7 @@ experimental domain CSS
+   # Modifies the rule selector.
+   command setMediaText
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       SourceRange range
+       string text
+     returns
+@@ -2929,7 +2995,7 @@ experimental domain CSS
+   # Modifies the expression of a container query.
+   experimental command setContainerQueryText
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       SourceRange range
+       string text
+     returns
+@@ -2939,7 +3005,7 @@ experimental domain CSS
+   # Modifies the expression of a supports at-rule.
+   experimental command setSupportsText
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       SourceRange range
+       string text
+     returns
+@@ -2949,7 +3015,7 @@ experimental domain CSS
+   # Modifies the expression of a scope at-rule.
+   experimental command setScopeText
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       SourceRange range
+       string text
+     returns
+@@ -2959,7 +3025,7 @@ experimental domain CSS
+   # Modifies the rule selector.
+   command setRuleSelector
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       SourceRange range
+       string selector
+     returns
+@@ -2969,7 +3035,7 @@ experimental domain CSS
+   # Sets the new stylesheet text.
+   command setStyleSheetText
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+       string text
+     returns
+       # URL of source map associated with script (if any).
+@@ -3030,13 +3096,13 @@ experimental domain CSS
+   # Fired whenever a stylesheet is changed as a result of the client operation.
+   event styleSheetChanged
+     parameters
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+ 
+   # Fired whenever an active document stylesheet is removed.
+   event styleSheetRemoved
+     parameters
+       # Identifier of the removed stylesheet.
+-      StyleSheetId styleSheetId
++      DOM.StyleSheetId styleSheetId
+ 
+   experimental event computedStyleUpdated
+     parameters
+@@ -3255,6 +3321,9 @@ domain DOM
+   # front-end.
+   type BackendNodeId extends integer
+ 
++  # Unique identifier for a CSS stylesheet.
++  type StyleSheetId extends string
++
+   # Backend node with a friendly name.
+   type BackendNode extends object
+     properties
+@@ -3306,6 +3375,7 @@ domain DOM
+       details-content
+       picker
+       permission-icon
++      overscroll-area-parent
+ 
+   # Shadow root type.
+   type ShadowRootType extends string
+@@ -3412,6 +3482,7 @@ domain DOM
+       optional BackendNode assignedSlot
+       experimental optional boolean isScrollable
+       experimental optional boolean affectedByStartingStyles
++      experimental optional array of StyleSheetId adoptedStyleSheets
+ 
+   # A structure to hold the top-level node of a detached tree and an array of its retained descendants.
+   type DetachedElementInfo extends object
+@@ -4055,6 +4126,14 @@ domain DOM
+       # Attribute value.
+       string value
+ 
++  # Fired when `Element`'s adoptedStyleSheets are modified.
++  experimental event adoptedStyleSheetsModified
++    parameters
++      # Id of the node that has changed.
++      NodeId nodeId
++      # New adoptedStyleSheets array.
++      experimental array of StyleSheetId adoptedStyleSheets
++
+   # Fired when `Element`'s attribute is removed.
+   event attributeRemoved
+     parameters
+@@ -6556,6 +6635,9 @@ experimental domain Inspector
+   # Fired when debugging target has reloaded after crash
+   event targetReloadedAfterCrash
+ 
++  # Fired on worker targets when main worker script and any imported scripts have been evaluated.
++  experimental event workerScriptLoaded
++
+ # Copyright 2017 The Chromium Authors
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+@@ -7222,6 +7304,15 @@ domain Network
+       High
+       VeryHigh
+ 
++  # The render blocking behavior of a resource request.
++  experimental type RenderBlockingBehavior extends string
++    enum
++      Blocking
++      InBodyParserBlocking
++      NonBlocking
++      NonBlockingDynamic
++      PotentiallyBlocking
++
+   # Post data entry for HTTP request
+   type PostDataEntry extends object
+     properties
+@@ -7354,31 +7445,6 @@ domain Network
+       corp-not-same-site
+       sri-message-signature-mismatch
+ 
+-  # Sets Controls for IP Proxy of requests.
+-  # Page reload is required before the new behavior will be observed.
+-  experimental type IpProxyStatus extends string
+-    enum
+-      Available
+-      FeatureNotEnabled
+-      MaskedDomainListNotEnabled
+-      MaskedDomainListNotPopulated
+-      AuthTokensUnavailable
+-      Unavailable
+-      BypassedByDevTools
+-
+-  # Returns enum representing if IP Proxy of requests is available
+-  # or reason it is not active.
+-  experimental command getIPProtectionProxyStatus
+-    returns
+-      # Whether IP proxy is available
+-      IpProxyStatus status
+-
+-  # Sets bypass IP Protection Proxy boolean.
+-  experimental command setIPProtectionProxyBypassEnabled
+-    parameters
+-      # Whether IP Proxy is being bypassed by devtools; false by default.
+-      boolean enabled
+-
+   # The reason why request was blocked.
+   type CorsError extends string
+     enum
+@@ -7583,9 +7649,6 @@ domain Network
+       Security.SecurityState securityState
+       # Security details for the request.
+       optional SecurityDetails securityDetails
+-      # Indicates whether the request was sent through IP Protection proxies. If
+-      # set to true, the request used the IP Protection privacy feature.
+-      experimental optional boolean isIpProtectionUsed
+ 
+   # WebSocket request data.
+   type WebSocketRequest extends object
+@@ -7643,6 +7706,7 @@ domain Network
+         preload
+         SignedExchange
+         preflight
++        FedCM
+         other
+       # Initiator JavaScript stack trace, set for Script only.
+       # Requires the Debugger domain to be enabled.
+@@ -8146,8 +8210,8 @@ domain Network
+   experimental type NetworkConditions extends object
+     properties
+       # Only matching requests will be affected by these conditions. Patterns use the URLPattern constructor string
+-      # syntax (https://urlpattern.spec.whatwg.org/). If the pattern is empty, all requests are matched (including p2p
+-      # connections).
++      # syntax (https://urlpattern.spec.whatwg.org/) and must be absolute. If the pattern is empty, all requests are
++      # matched (including p2p connections).
+       string urlPattern
+       # Minimum latency from request sent to response headers received (ms).
+       number latency
+@@ -8185,7 +8249,9 @@ domain Network
+       # WebRTC packetReordering feature.
+       experimental optional boolean packetReordering
+ 
+-  # Activates emulation of network conditions for individual requests using URL match patterns.
++  # Activates emulation of network conditions for individual requests using URL match patterns. Unlike the deprecated
++  # Network.emulateNetworkConditions this method does not affect `navigator` state. Use Network.overrideNetworkState to
++  # explicitly modify `navigator` behavior.
+   experimental command emulateNetworkConditionsByRule
+     parameters
+       # True to emulate internet disconnection.
+@@ -8226,9 +8292,21 @@ domain Network
+       experimental optional boolean reportDirectSocketTraffic
+       # Enable storing response bodies outside of renderer, so that these survive
+       # a cross-process navigation. Requires maxTotalBufferSize to be set.
+-      # Currently defaults to false.
++      # Currently defaults to false. This field is being deprecated in favor of the dedicated
++      # configureDurableMessages command, due to the possibility of deadlocks when awaiting
++      # Network.enable before issuing Runtime.runIfWaitingForDebugger.
+       experimental optional boolean enableDurableMessages
+ 
++  # Configures storing response bodies outside of renderer, so that these survive
++  # a cross-process navigation.
++  # If maxTotalBufferSize is not set, durable messages are disabled.
++  experimental command configureDurableMessages
++    parameters
++      # Buffer size in bytes to use when preserving network payloads (XHRs, etc).
++      optional integer maxTotalBufferSize
++      # Per-resource buffer size in bytes to use when preserving network payloads (XHRs, etc).
++      optional integer maxResourceBufferSize
++
+   # Returns all browser cookies. Depending on the backend support, will return detailed cookie
+   # information in the `cookies` field.
+   # Deprecated. Use Storage.getCookies instead.
+@@ -8276,6 +8354,8 @@ domain Network
+     returns
+       # Request body string, omitting files from multipart requests
+       string postData
++      # True, if content was sent as base64.
++      boolean base64Encoded
+ 
+   # Returns content served for the given currently intercepted request.
+   experimental command getResponseBodyForInterception
+@@ -8321,11 +8401,23 @@ domain Network
+       # List of search matches.
+       array of Debugger.SearchMatch result
+ 
++  experimental type BlockPattern extends object
++    properties
++      # URL pattern to match. Patterns use the URLPattern constructor string syntax
++      # (https://urlpattern.spec.whatwg.org/) and must be absolute. Example: `*://*:*/*.css`.
++      string urlPattern
++      # Whether or not to block the pattern. If false, a matching request will not be blocked even if it matches a later
++      # `BlockPattern`.
++      boolean block
++
+   # Blocks URLs from loading.
+   experimental command setBlockedURLs
+     parameters
++      # Patterns to match in the order in which they are given. These patterns
++      # also take precedence over any wildcard patterns defined in `urls`.
++      optional array of BlockPattern urlPatterns
+       # URL patterns to block. Wildcards ('*') are allowed.
+-      array of string urls
++      deprecated optional array of string urls
+ 
+   # Toggles ignoring of service worker for each request.
+   command setBypassServiceWorker
+@@ -8555,6 +8647,8 @@ domain Network
+       optional Page.FrameId frameId
+       # Whether the request is initiated by a user gesture. Defaults to false.
+       optional boolean hasUserGesture
++      # The render blocking behavior of the request.
++      experimental optional RenderBlockingBehavior renderBlockingBehavior
+ 
+   # Fired when resource loading priority is changed
+   experimental event resourceChangedPriority
+@@ -8775,6 +8869,20 @@ domain Network
+       optional number sendBufferSize
+       # Expected to be unsigned integer.
+       optional number receiveBufferSize
++      optional boolean multicastLoopback
++      # Unsigned int 8.
++      optional integer multicastTimeToLive
++      optional boolean multicastAllowAddressSharing
++
++  experimental event directUDPSocketJoinedMulticastGroup
++    parameters
++      RequestId identifier
++      string IPAddress
++
++  experimental event directUDPSocketLeftMulticastGroup
++    parameters
++      RequestId identifier
++      string IPAddress
+ 
+ 
+   # Fired upon direct_socket.UDPSocket creation.
+@@ -8838,8 +8946,6 @@ domain Network
+       Allow
+       BlockFromInsecureToMorePrivate
+       WarnFromInsecureToMorePrivate
+-      PreflightBlock
+-      PreflightWarn
+       PermissionBlock
+       PermissionWarn
+ 
+@@ -8970,50 +9076,6 @@ domain Network
+   # Fired once security policy has been updated.
+   experimental event policyUpdated
+ 
+-  # Fired once when parsing the .wbn file has succeeded.
+-  # The event contains the information about the web bundle contents.
+-  experimental event subresourceWebBundleMetadataReceived
+-    parameters
+-      # Request identifier. Used to match this information to another event.
+-      RequestId requestId
+-      # A list of URLs of resources in the subresource Web Bundle.
+-      array of string urls
+-
+-  # Fired once when parsing the .wbn file has failed.
+-  experimental event subresourceWebBundleMetadataError
+-    parameters
+-      # Request identifier. Used to match this information to another event.
+-      RequestId requestId
+-      # Error message
+-      string errorMessage
+-
+-  # Fired when handling requests for resources within a .wbn file.
+-  # Note: this will only be fired for resources that are requested by the webpage.
+-  experimental event subresourceWebBundleInnerResponseParsed
+-    parameters
+-      # Request identifier of the subresource request
+-      RequestId innerRequestId
+-      # URL of the subresource resource.
+-      string innerRequestURL
+-      # Bundle request identifier. Used to match this information to another event.
+-      # This made be absent in case when the instrumentation was enabled only
+-      # after webbundle was parsed.
+-      optional RequestId bundleRequestId
+-
+-  # Fired when request for resources within a .wbn file failed.
+-  experimental event subresourceWebBundleInnerResponseError
+-    parameters
+-      # Request identifier of the subresource request
+-      RequestId innerRequestId
+-      # URL of the subresource resource.
+-      string innerRequestURL
+-      # Error message
+-      string errorMessage
+-      # Bundle request identifier. Used to match this information to another event.
+-      # This made be absent in case when the instrumentation was enabled only
+-      # after webbundle was parsed.
+-      optional RequestId bundleRequestId
+-
+   experimental type CrossOriginOpenerPolicyValue extends string
+     enum
+       SameOrigin
+@@ -9135,6 +9197,242 @@ domain Network
+       string origin
+       array of ReportingApiEndpoint endpoints
+ 
++  # Unique identifier for a device bound session.
++  experimental type DeviceBoundSessionKey extends object
++    properties
++      # The site the session is set up for.
++      string site
++      # The id of the session.
++      string id
++
++  # A device bound session's cookie craving.
++  experimental type DeviceBoundSessionCookieCraving extends object
++    properties
++      # The name of the craving.
++      string name
++      # The domain of the craving.
++      string domain
++      # The path of the craving.
++      string path
++      # The `Secure` attribute of the craving attributes.
++      boolean secure
++      # The `HttpOnly` attribute of the craving attributes.
++      boolean httpOnly
++      # The `SameSite` attribute of the craving attributes.
++      optional CookieSameSite sameSite
++
++  # A device bound session's inclusion URL rule.
++  experimental type DeviceBoundSessionUrlRule extends object
++    properties
++      # See comments on `net::device_bound_sessions::SessionInclusionRules::UrlRule::rule_type`.
++      enum ruleType
++        Exclude
++        Include
++      # See comments on `net::device_bound_sessions::SessionInclusionRules::UrlRule::host_pattern`.
++      string hostPattern
++      # See comments on `net::device_bound_sessions::SessionInclusionRules::UrlRule::path_prefix`.
++      string pathPrefix
++
++  # A device bound session's inclusion rules.
++  experimental type DeviceBoundSessionInclusionRules extends object
++    properties
++      # See comments on `net::device_bound_sessions::SessionInclusionRules::origin_`.
++      string origin
++      # Whether the whole site is included. See comments on
++      # `net::device_bound_sessions::SessionInclusionRules::include_site_` for more
++      # details; this boolean is true if that value is populated.
++      boolean includeSite
++      # See comments on `net::device_bound_sessions::SessionInclusionRules::url_rules_`.
++      array of DeviceBoundSessionUrlRule urlRules
++
++  # A device bound session.
++  experimental type DeviceBoundSession extends object
++    properties
++      # The site and session ID of the session.
++      DeviceBoundSessionKey key
++      # See comments on `net::device_bound_sessions::Session::refresh_url_`.
++      string refreshUrl
++      # See comments on `net::device_bound_sessions::Session::inclusion_rules_`.
++      DeviceBoundSessionInclusionRules inclusionRules
++      # See comments on `net::device_bound_sessions::Session::cookie_cravings_`.
++      array of DeviceBoundSessionCookieCraving cookieCravings
++      # See comments on `net::device_bound_sessions::Session::expiry_date_`.
++      Network.TimeSinceEpoch expiryDate
++      # See comments on `net::device_bound_sessions::Session::cached_challenge__`.
++      optional string cachedChallenge
++      # See comments on `net::device_bound_sessions::Session::allowed_refresh_initiators_`.
++      array of string allowedRefreshInitiators
++
++  # A unique identifier for a device bound session event.
++  experimental type DeviceBoundSessionEventId extends string
++
++  # A fetch result for a device bound session creation or refresh.
++  experimental type DeviceBoundSessionFetchResult extends string
++    enum
++      Success
++      KeyError
++      SigningError
++      ServerRequestedTermination
++      InvalidSessionId
++      InvalidChallenge
++      TooManyChallenges
++      InvalidFetcherUrl
++      InvalidRefreshUrl
++      TransientHttpError
++      ScopeOriginSameSiteMismatch
++      RefreshUrlSameSiteMismatch
++      MismatchedSessionId
++      MissingScope
++      NoCredentials
++      SubdomainRegistrationWellKnownUnavailable
++      SubdomainRegistrationUnauthorized
++      SubdomainRegistrationWellKnownMalformed
++      SessionProviderWellKnownUnavailable
++      RelyingPartyWellKnownUnavailable
++      FederatedKeyThumbprintMismatch
++      InvalidFederatedSessionUrl
++      InvalidFederatedKey
++      TooManyRelyingOriginLabels
++      BoundCookieSetForbidden
++      NetError
++      ProxyError
++      EmptySessionConfig
++      InvalidCredentialsConfig
++      InvalidCredentialsType
++      InvalidCredentialsEmptyName
++      InvalidCredentialsCookie
++      PersistentHttpError
++      RegistrationAttemptedChallenge
++      InvalidScopeOrigin
++      ScopeOriginContainsPath
++      RefreshInitiatorNotString
++      RefreshInitiatorInvalidHostPattern
++      InvalidScopeSpecification
++      MissingScopeSpecificationType
++      EmptyScopeSpecificationDomain
++      EmptyScopeSpecificationPath
++      InvalidScopeSpecificationType
++      InvalidScopeIncludeSite
++      MissingScopeIncludeSite
++      FederatedNotAuthorizedByProvider
++      FederatedNotAuthorizedByRelyingParty
++      SessionProviderWellKnownMalformed
++      SessionProviderWellKnownHasProviderOrigin
++      RelyingPartyWellKnownMalformed
++      RelyingPartyWellKnownHasRelyingOrigins
++      InvalidFederatedSessionProviderSessionMissing
++      InvalidFederatedSessionWrongProviderOrigin
++      InvalidCredentialsCookieCreationTime
++      InvalidCredentialsCookieName
++      InvalidCredentialsCookieParsing
++      InvalidCredentialsCookieUnpermittedAttribute
++      InvalidCredentialsCookieInvalidDomain
++      InvalidCredentialsCookiePrefix
++      InvalidScopeRulePath
++      InvalidScopeRuleHostPattern
++      ScopeRuleOriginScopedHostPatternMismatch
++      ScopeRuleSiteScopedHostPatternMismatch
++      SigningQuotaExceeded
++      InvalidConfigJson
++      InvalidFederatedSessionProviderFailedToRestoreKey
++      FailedToUnwrapKey
++      SessionDeletedDuringRefresh
++
++  # Session event details specific to creation.
++  experimental type CreationEventDetails extends object
++    properties
++      # The result of the fetch attempt.
++      DeviceBoundSessionFetchResult fetchResult
++      # The session if there was a newly created session. This is populated for
++      # all successful creation events.
++      optional DeviceBoundSession newSession
++
++  # Session event details specific to refresh.
++  experimental type RefreshEventDetails extends object
++    properties
++      # The result of a refresh.
++      enum refreshResult
++        Refreshed
++        InitializedService
++        Unreachable
++        ServerError
++        RefreshQuotaExceeded
++        FatalError
++        SigningQuotaExceeded
++      # If there was a fetch attempt, the result of that.
++      optional DeviceBoundSessionFetchResult fetchResult
++      # The session display if there was a newly created session. This is populated
++      # for any refresh event that modifies the session config.
++      optional DeviceBoundSession newSession
++      # See comments on `net::device_bound_sessions::RefreshEventResult::was_fully_proactive_refresh`.
++      boolean wasFullyProactiveRefresh
++
++  # Session event details specific to termination.
++  experimental type TerminationEventDetails extends object
++    properties
++      # The reason for a session being deleted.
++      enum deletionReason
++        Expired
++        FailedToRestoreKey
++        FailedToUnwrapKey
++        StoragePartitionCleared
++        ClearBrowsingData
++        ServerRequested
++        InvalidSessionParams
++        RefreshFatalError
++
++  # Session event details specific to challenges.
++  experimental type ChallengeEventDetails extends object
++    properties
++      # The result of a challenge.
++      enum challengeResult
++        Success
++        NoSessionId
++        NoSessionMatch
++        CantSetBoundCookie
++      # The challenge set.
++      string challenge
++
++  # Triggered when the initial set of device bound sessions is added.
++  experimental event deviceBoundSessionsAdded
++    parameters
++      # The device bound sessions.
++      array of DeviceBoundSession sessions
++
++  # Triggered when a device bound session event occurs.
++  experimental event deviceBoundSessionEventOccurred
++    parameters
++      # A unique identifier for this session event.
++      DeviceBoundSessionEventId eventId
++      # The site this session event is associated with.
++      string site
++      # Whether this event was considered successful.
++      boolean succeeded
++      # The session ID this event is associated with. May not be populated for
++      # failed events.
++      optional string sessionId
++
++      # The below are the different session event type details. Exactly one is populated.
++      optional CreationEventDetails creationEventDetails
++      optional RefreshEventDetails refreshEventDetails
++      optional TerminationEventDetails terminationEventDetails
++      optional ChallengeEventDetails challengeEventDetails
++
++  # Sets up tracking device bound sessions and fetching of initial set of sessions.
++  experimental command enableDeviceBoundSessions
++    parameters
++      # Whether to enable or disable events.
++      boolean enable
++
++  # Fetches the schemeful site for a specific origin.
++  experimental command fetchSchemefulSite
++    parameters
++      # The URL origin.
++      string origin
++    returns
++      # The corresponding schemeful site.
++      string schemefulSite
++
+   # An object providing the result of a network resource load.
+   experimental type LoadNetworkResourcePageResult extends object
+     properties
+@@ -9926,6 +10224,7 @@ domain Page
+       ambient-light-sensor
+       aria-notify
+       attribution-reporting
++      autofill
+       autoplay
+       bluetooth
+       browsing-topics
+@@ -9989,8 +10288,11 @@ domain Page
+       language-detector
+       language-model
+       local-fonts
++      local-network
+       local-network-access
++      loopback-network
+       magnetometer
++      manual-text
+       media-playback-while-not-visible
+       microphone
+       midi
+@@ -9998,7 +10300,6 @@ domain Page
+       otp-credentials
+       payment
+       picture-in-picture
+-      popins
+       private-aggregation
+       private-state-token-issuance
+       private-state-token-redemption
+@@ -10009,7 +10310,6 @@ domain Page
+       run-ad-auction
+       screen-wake-lock
+       serial
+-      shared-autofill
+       shared-storage
+       shared-storage-select-url
+       smart-card
+@@ -11595,6 +11895,18 @@ domain Page
+     parameters
+       boolean isAllowed
+ 
++  # Get the annotated page content for the main frame.
++  # This is an experimental command that is subject to change.
++  experimental command getAnnotatedPageContent
++    parameters
++      # Whether to include actionable information. Defaults to true.
++      optional boolean includeActionableInformation
++    returns
++      # The annotated page content as a base64 encoded protobuf.
++      # The format is defined by the `AnnotatedPageContent` message in
++      # components/optimization_guide/proto/features/common_quality_data.proto
++      binary content
++
+ # Copyright 2017 The Chromium Authors
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+@@ -11781,6 +12093,7 @@ experimental domain Preload
+     enum
+       Prefetch
+       Prerender
++      PrerenderUntilScript
+ 
+   # Corresponds to mojom::SpeculationTargetHint.
+   # See https://github.com/WICG/nav-speculation/blob/main/triggers.md#window-name-targeting-hints
+@@ -13334,19 +13647,6 @@ experimental domain SystemInfo
+       webp
+       unknown
+ 
+-  # Describes a supported image decoding profile with its associated minimum and
+-  # maximum resolutions and subsampling.
+-  type ImageDecodeAcceleratorCapability extends object
+-    properties
+-      # Image coded, e.g. Jpeg.
+-      ImageType imageType
+-      # Maximum supported dimensions of the image in pixels.
+-      Size maxDimensions
+-      # Minimum supported dimensions of the image in pixels.
+-      Size minDimensions
+-      # Optional array of supported subsampling formats, e.g. 4:2:0, if known.
+-      array of SubsamplingFormat subsamplings
+-
+   # Provides information about the GPU(s) on the system.
+   type GPUInfo extends object
+     properties
+@@ -13362,8 +13662,6 @@ experimental domain SystemInfo
+       array of VideoDecodeAcceleratorCapability videoDecoding
+       # Supported accelerated video encoding capabilities.
+       array of VideoEncodeAcceleratorCapability videoEncoding
+-      # Supported accelerated image decoding capabilities.
+-      array of ImageDecodeAcceleratorCapability imageDecoding
+ 
+   # Represents process info.
+   type ProcessInfo extends object
+@@ -13538,6 +13836,8 @@ domain Target
+     returns
+       # An array of browser context ids.
+       array of Browser.BrowserContextID browserContextIds
++      # The id of the default browser context if available.
++      experimental optional Browser.BrowserContextID defaultBrowserContextId
+ 
+   # Creates a new page.
+   command createTarget
+@@ -13671,6 +13971,16 @@ domain Target
+       # List of remote locations.
+       array of RemoteLocation locations
+ 
++  # Gets the targetId of the DevTools page target opened for the given target
++  # (if any).
++  experimental command getDevToolsTarget
++    parameters
++      # Page or tab target ID.
++      TargetID targetId
++    returns
++      # The targetId of DevTools page target if exists.
++      optional TargetID targetId
++
+   # Issued when attached to target because of auto-attach or `attachToTarget` command.
+   experimental event attachedToTarget
+     parameters
+@@ -13728,6 +14038,10 @@ domain Target
+     parameters
+       # This can be the page or tab target ID.
+       TargetID targetId
++      # The id of the panel we want DevTools to open initially. Currently
++      # supported panels are elements, console, network, sources, resources
++      # and performance.
++      optional string panelId
+     returns
+       # The targetId of DevTools page target.
+       TargetID targetId
+@@ -13841,6 +14155,12 @@ domain Tracing
+       # A list of supported tracing categories.
+       array of string categories
+ 
++  # Return a descriptor for all available tracing categories.
++  experimental command getTrackEventDescriptor
++    returns
++      # Base64-encoded serialized perfetto.protos.TrackEventDescriptor protobuf message.
++      binary descriptor
++
+   # Record a clock sync marker in the trace.
+   experimental command recordClockSyncMarker
+     parameters
+diff --git a/common/devtools/chromium/v142/js_protocol.pdl b/common/devtools/chromium/v145/js_protocol.pdl
+similarity index 100%
+rename from common/devtools/chromium/v142/js_protocol.pdl
+rename to common/devtools/chromium/v145/js_protocol.pdl
+diff --git a/dotnet/selenium-dotnet-version.bzl b/dotnet/selenium-dotnet-version.bzl
+index b238617..5e64ed5 100644
+--- a/dotnet/selenium-dotnet-version.bzl
++++ b/dotnet/selenium-dotnet-version.bzl
+@@ -7,7 +7,7 @@ SUPPORTED_NET_STANDARD_VERSIONS = ["netstandard2.0"]
+ SUPPORTED_DEVTOOLS_VERSIONS = [
+     "v143",
+     "v144",
+-    "v142",
++    "v145",
+ ]
+ 
+ ASSEMBLY_COMPANY = "Selenium Committers"
+diff --git a/dotnet/src/webdriver/DevTools/DevToolsDomains.cs b/dotnet/src/webdriver/DevTools/DevToolsDomains.cs
+index f0c9ddc..5935274 100644
+--- a/dotnet/src/webdriver/DevTools/DevToolsDomains.cs
++++ b/dotnet/src/webdriver/DevTools/DevToolsDomains.cs
+@@ -36,14 +36,14 @@ public abstract class DevToolsDomains
+     // added to this array and to the method below.
+     private static int[] SupportedDevToolsVersions =>
+     [
+-        142,
++        145,
+         144,
+         143,
+     ];
+ 
+     private static DevToolsDomains? CreateDevToolsDomain(int protocolVersion, DevToolsSession session) => protocolVersion switch
+     {
+-        142 => new V142.V142Domains(session),
++        145 => new V145.V145Domains(session),
+         144 => new V144.V144Domains(session),
+         143 => new V143.V143Domains(session),
+         _ => null
+diff --git a/dotnet/src/webdriver/DevTools/v142/V142Domains.cs b/dotnet/src/webdriver/DevTools/v145/V145Domains.cs
+similarity index 78%
+rename from dotnet/src/webdriver/DevTools/v142/V142Domains.cs
+rename to dotnet/src/webdriver/DevTools/v145/V145Domains.cs
+index 33f7fe6..a593536 100644
+--- a/dotnet/src/webdriver/DevTools/v142/V142Domains.cs
++++ b/dotnet/src/webdriver/DevTools/v145/V145Domains.cs
+@@ -1,4 +1,4 @@
+-// <copyright file="V142Domains.cs" company="Selenium Committers">
++// <copyright file="V145Domains.cs" company="Selenium Committers">
+ // Licensed to the Software Freedom Conservancy (SFC) under one
+ // or more contributor license agreements.  See the NOTICE file
+ // distributed with this work for additional information
+@@ -19,21 +19,21 @@
+ 
+ using System;
+ 
+-namespace OpenQA.Selenium.DevTools.V142;
++namespace OpenQA.Selenium.DevTools.V145;
+ 
+ /// <summary>
+-/// Class containing the domain implementation for version 142 of the DevTools Protocol.
++/// Class containing the domain implementation for version 145 of the DevTools Protocol.
+ /// </summary>
+-public class V142Domains : DevToolsDomains
++public class V145Domains : DevToolsDomains
+ {
+     private readonly DevToolsSessionDomains domains;
+ 
+     /// <summary>
+-    /// Initializes a new instance of the V142Domains class.
++    /// Initializes a new instance of the V145Domains class.
+     /// </summary>
+     /// <param name="session">The DevToolsSession to use with this set of domains.</param>
+     /// <exception cref="ArgumentNullException">If <paramref name="session"/> is <see langword="null"/>.</exception>
+-    public V142Domains(DevToolsSession session)
++    public V145Domains(DevToolsSession session)
+     {
+         this.domains = new DevToolsSessionDomains(session ?? throw new ArgumentNullException(nameof(session)));
+     }
+@@ -41,7 +41,7 @@ public V142Domains(DevToolsSession session)
+     /// <summary>
+     /// Gets the DevTools Protocol version for which this class is valid.
+     /// </summary>
+-    public static int DevToolsVersion => 142;
++    public static int DevToolsVersion => 145;
+ 
+     /// <summary>
+     /// Gets the version-specific domains for the DevTools session. This value must be cast to a version specific type to be at all useful.
+@@ -51,20 +51,20 @@ public V142Domains(DevToolsSession session)
+     /// <summary>
+     /// Gets the object used for manipulating network information in the browser.
+     /// </summary>
+-    public override DevTools.Network Network => new V142Network(domains.Network, domains.Fetch);
++    public override DevTools.Network Network => new V145Network(domains.Network, domains.Fetch);
+ 
+     /// <summary>
+     /// Gets the object used for manipulating the browser's JavaScript execution.
+     /// </summary>
+-    public override JavaScript JavaScript => new V142JavaScript(domains.Runtime, domains.Page);
++    public override JavaScript JavaScript => new V145JavaScript(domains.Runtime, domains.Page);
+ 
+     /// <summary>
+     /// Gets the object used for manipulating DevTools Protocol targets.
+     /// </summary>
+-    public override DevTools.Target Target => new V142Target(domains.Target);
++    public override DevTools.Target Target => new V145Target(domains.Target);
+ 
+     /// <summary>
+     /// Gets the object used for manipulating the browser's logs.
+     /// </summary>
+-    public override DevTools.Log Log => new V142Log(domains.Log);
++    public override DevTools.Log Log => new V145Log(domains.Log);
+ }
+diff --git a/dotnet/src/webdriver/DevTools/v142/V142JavaScript.cs b/dotnet/src/webdriver/DevTools/v145/V145JavaScript.cs
+similarity index 94%
+rename from dotnet/src/webdriver/DevTools/v142/V142JavaScript.cs
+rename to dotnet/src/webdriver/DevTools/v145/V145JavaScript.cs
+index 28411dd..82897b2 100644
+--- a/dotnet/src/webdriver/DevTools/v142/V142JavaScript.cs
++++ b/dotnet/src/webdriver/DevTools/v145/V145JavaScript.cs
+@@ -1,4 +1,4 @@
+-// <copyright file="V142JavaScript.cs" company="Selenium Committers">
++// <copyright file="V145JavaScript.cs" company="Selenium Committers">
+ // Licensed to the Software Freedom Conservancy (SFC) under one
+ // or more contributor license agreements.  See the NOTICE file
+ // distributed with this work for additional information
+@@ -20,26 +20,26 @@
+ using System;
+ using System.Collections.Generic;
+ using System.Threading.Tasks;
+-using OpenQA.Selenium.DevTools.V142.Page;
+-using OpenQA.Selenium.DevTools.V142.Runtime;
++using OpenQA.Selenium.DevTools.V145.Page;
++using OpenQA.Selenium.DevTools.V145.Runtime;
+ 
+-namespace OpenQA.Selenium.DevTools.V142;
++namespace OpenQA.Selenium.DevTools.V145;
+ 
+ /// <summary>
+-/// Class containing the JavaScript implementation for version 142 of the DevTools Protocol.
++/// Class containing the JavaScript implementation for version 145 of the DevTools Protocol.
+ /// </summary>
+-public class V142JavaScript : JavaScript
++public class V145JavaScript : JavaScript
+ {
+     private readonly RuntimeAdapter runtime;
+     private readonly PageAdapter page;
+ 
+     /// <summary>
+-    /// Initializes a new instance of the <see cref="V142JavaScript"/> class.
++    /// Initializes a new instance of the <see cref="V145JavaScript"/> class.
+     /// </summary>
+     /// <param name="runtime">The DevTools Protocol adapter for the Runtime domain.</param>
+     /// <param name="page">The DevTools Protocol adapter for the Page domain.</param>
+     /// <exception cref="ArgumentNullException">If <paramref name="runtime"/> or <paramref name="page"/> are <see langword="null"/>.</exception>
+-    public V142JavaScript(RuntimeAdapter runtime, PageAdapter page)
++    public V145JavaScript(RuntimeAdapter runtime, PageAdapter page)
+     {
+         this.runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
+         this.page = page ?? throw new ArgumentNullException(nameof(page));
+diff --git a/dotnet/src/webdriver/DevTools/v142/V142Log.cs b/dotnet/src/webdriver/DevTools/v145/V145Log.cs
+similarity index 88%
+rename from dotnet/src/webdriver/DevTools/v142/V142Log.cs
+rename to dotnet/src/webdriver/DevTools/v145/V145Log.cs
+index ba5a210..ab2e677 100644
+--- a/dotnet/src/webdriver/DevTools/v142/V142Log.cs
++++ b/dotnet/src/webdriver/DevTools/v145/V145Log.cs
+@@ -1,4 +1,4 @@
+-// <copyright file="V142Log.cs" company="Selenium Committers">
++// <copyright file="V145Log.cs" company="Selenium Committers">
+ // Licensed to the Software Freedom Conservancy (SFC) under one
+ // or more contributor license agreements.  See the NOTICE file
+ // distributed with this work for additional information
+@@ -19,23 +19,23 @@
+ 
+ using System;
+ using System.Threading.Tasks;
+-using OpenQA.Selenium.DevTools.V142.Log;
++using OpenQA.Selenium.DevTools.V145.Log;
+ 
+-namespace OpenQA.Selenium.DevTools.V142;
++namespace OpenQA.Selenium.DevTools.V145;
+ 
+ /// <summary>
+-/// Class containing the browser's log as referenced by version 142 of the DevTools Protocol.
++/// Class containing the browser's log as referenced by version 145 of the DevTools Protocol.
+ /// </summary>
+-public class V142Log : DevTools.Log
++public class V145Log : DevTools.Log
+ {
+     private readonly LogAdapter adapter;
+ 
+     /// <summary>
+-    /// Initializes a new instance of the <see cref="V142Log"/> class.
++    /// Initializes a new instance of the <see cref="V145Log"/> class.
+     /// </summary>
+     /// <param name="adapter">The adapter for the Log domain.</param>
+     /// <exception cref="ArgumentNullException">If <paramref name="adapter"/> is <see langword="null"/>.</exception>
+-    public V142Log(LogAdapter adapter)
++    public V145Log(LogAdapter adapter)
+     {
+         this.adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
+         this.adapter.EntryAdded += OnAdapterEntryAdded;
+diff --git a/dotnet/src/webdriver/DevTools/v142/V142Network.cs b/dotnet/src/webdriver/DevTools/v145/V145Network.cs
+similarity index 95%
+rename from dotnet/src/webdriver/DevTools/v142/V142Network.cs
+rename to dotnet/src/webdriver/DevTools/v145/V145Network.cs
+index 55e0371..53c018c 100644
+--- a/dotnet/src/webdriver/DevTools/v142/V142Network.cs
++++ b/dotnet/src/webdriver/DevTools/v145/V145Network.cs
+@@ -1,4 +1,4 @@
+-// <copyright file="V142Network.cs" company="Selenium Committers">
++// <copyright file="V145Network.cs" company="Selenium Committers">
+ // Licensed to the Software Freedom Conservancy (SFC) under one
+ // or more contributor license agreements.  See the NOTICE file
+ // distributed with this work for additional information
+@@ -21,26 +21,26 @@
+ using System.Collections.Generic;
+ using System.Text;
+ using System.Threading.Tasks;
+-using OpenQA.Selenium.DevTools.V142.Fetch;
+-using OpenQA.Selenium.DevTools.V142.Network;
++using OpenQA.Selenium.DevTools.V145.Fetch;
++using OpenQA.Selenium.DevTools.V145.Network;
+ 
+-namespace OpenQA.Selenium.DevTools.V142;
++namespace OpenQA.Selenium.DevTools.V145;
+ 
+ /// <summary>
+-/// Class providing functionality for manipulating network calls using version 142 of the DevTools Protocol
++/// Class providing functionality for manipulating network calls using version 145 of the DevTools Protocol
+ /// </summary>
+-public class V142Network : DevTools.Network
++public class V145Network : DevTools.Network
+ {
+     private readonly FetchAdapter fetch;
+     private readonly NetworkAdapter network;
+ 
+     /// <summary>
+-    /// Initializes a new instance of the <see cref="V142Network"/> class.
++    /// Initializes a new instance of the <see cref="V145Network"/> class.
+     /// </summary>
+     /// <param name="network">The adapter for the Network domain.</param>
+     /// <param name="fetch">The adapter for the Fetch domain.</param>
+     /// <exception cref="ArgumentNullException">If <paramref name="network"/> or <paramref name="fetch"/> are <see langword="null"/>.</exception>
+-    public V142Network(NetworkAdapter network, FetchAdapter fetch)
++    public V145Network(NetworkAdapter network, FetchAdapter fetch)
+     {
+         this.network = network ?? throw new ArgumentNullException(nameof(network));
+         this.fetch = fetch ?? throw new ArgumentNullException(nameof(fetch));
+@@ -247,9 +247,9 @@ public override async Task ContinueWithAuth(string requestId, string? userName,
+         await fetch.ContinueWithAuth(new ContinueWithAuthCommandSettings()
+         {
+             RequestId = requestId,
+-            AuthChallengeResponse = new V142.Fetch.AuthChallengeResponse()
++            AuthChallengeResponse = new V145.Fetch.AuthChallengeResponse()
+             {
+-                Response = V142.Fetch.AuthChallengeResponseResponseValues.ProvideCredentials,
++                Response = V145.Fetch.AuthChallengeResponseResponseValues.ProvideCredentials,
+                 Username = userName,
+                 Password = password
+             }
+@@ -266,9 +266,9 @@ public override async Task CancelAuth(string requestId)
+         await fetch.ContinueWithAuth(new ContinueWithAuthCommandSettings()
+         {
+             RequestId = requestId,
+-            AuthChallengeResponse = new OpenQA.Selenium.DevTools.V142.Fetch.AuthChallengeResponse()
++            AuthChallengeResponse = new OpenQA.Selenium.DevTools.V145.Fetch.AuthChallengeResponse()
+             {
+-                Response = V142.Fetch.AuthChallengeResponseResponseValues.CancelAuth
++                Response = V145.Fetch.AuthChallengeResponseResponseValues.CancelAuth
+             }
+         }).ConfigureAwait(false);
+     }
+diff --git a/dotnet/src/webdriver/DevTools/v142/V142Target.cs b/dotnet/src/webdriver/DevTools/v145/V145Target.cs
+similarity index 94%
+rename from dotnet/src/webdriver/DevTools/v142/V142Target.cs
+rename to dotnet/src/webdriver/DevTools/v145/V145Target.cs
+index 4d69fde..7b93965 100644
+--- a/dotnet/src/webdriver/DevTools/v142/V142Target.cs
++++ b/dotnet/src/webdriver/DevTools/v145/V145Target.cs
+@@ -1,4 +1,4 @@
+-// <copyright file="V142Target.cs" company="Selenium Committers">
++// <copyright file="V145Target.cs" company="Selenium Committers">
+ // Licensed to the Software Freedom Conservancy (SFC) under one
+ // or more contributor license agreements.  See the NOTICE file
+ // distributed with this work for additional information
+@@ -21,23 +21,23 @@
+ using System.Collections.Generic;
+ using System.Collections.ObjectModel;
+ using System.Threading.Tasks;
+-using OpenQA.Selenium.DevTools.V142.Target;
++using OpenQA.Selenium.DevTools.V145.Target;
+ 
+-namespace OpenQA.Selenium.DevTools.V142;
++namespace OpenQA.Selenium.DevTools.V145;
+ 
+ /// <summary>
+-/// Class providing functionality for manipulating targets for version 142 of the DevTools Protocol
++/// Class providing functionality for manipulating targets for version 145 of the DevTools Protocol
+ /// </summary>
+-public class V142Target : DevTools.Target
++public class V145Target : DevTools.Target
+ {
+     private readonly TargetAdapter adapter;
+ 
+     /// <summary>
+-    /// Initializes a new instance of the <see cref="V142Target"/> class.
++    /// Initializes a new instance of the <see cref="V145Target"/> class.
+     /// </summary>
+     /// <param name="adapter">The adapter for the Target domain.</param>
+     /// <exception cref="ArgumentNullException">If <paramref name="adapter"/> is <see langword="null"/>.</exception>
+-    public V142Target(TargetAdapter adapter)
++    public V145Target(TargetAdapter adapter)
+     {
+         this.adapter = adapter ?? throw new ArgumentNullException(nameof(adapter));
+         adapter.DetachedFromTarget += OnDetachedFromTarget;
+diff --git a/dotnet/test/common/DevTools/DevToolsConsoleTests.cs b/dotnet/test/common/DevTools/DevToolsConsoleTests.cs
+index db6bf5d..75b4ff2 100644
+--- a/dotnet/test/common/DevTools/DevToolsConsoleTests.cs
++++ b/dotnet/test/common/DevTools/DevToolsConsoleTests.cs
+@@ -22,7 +22,7 @@
+ using System.Threading.Tasks;
+ using NUnit.Framework;
+ using OpenQA.Selenium.Environment;
+-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V144;
++using CurrentCdpVersion = OpenQA.Selenium.DevTools.V145;
+ 
+ namespace OpenQA.Selenium.DevTools;
+ 
+diff --git a/dotnet/test/common/DevTools/DevToolsLogTests.cs b/dotnet/test/common/DevTools/DevToolsLogTests.cs
+index 32cc16a..d4a37fb 100644
+--- a/dotnet/test/common/DevTools/DevToolsLogTests.cs
++++ b/dotnet/test/common/DevTools/DevToolsLogTests.cs
+@@ -22,7 +22,7 @@
+ using System.Threading.Tasks;
+ using NUnit.Framework;
+ using OpenQA.Selenium.Environment;
+-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V144;
++using CurrentCdpVersion = OpenQA.Selenium.DevTools.V145;
+ 
+ namespace OpenQA.Selenium.DevTools;
+ 
+diff --git a/dotnet/test/common/DevTools/DevToolsNetworkTests.cs b/dotnet/test/common/DevTools/DevToolsNetworkTests.cs
+index faf80df..de3ef23 100644
+--- a/dotnet/test/common/DevTools/DevToolsNetworkTests.cs
++++ b/dotnet/test/common/DevTools/DevToolsNetworkTests.cs
+@@ -22,7 +22,7 @@
+ using System.Threading.Tasks;
+ using NUnit.Framework;
+ using OpenQA.Selenium.Environment;
+-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V144;
++using CurrentCdpVersion = OpenQA.Selenium.DevTools.V145;
+ 
+ namespace OpenQA.Selenium.DevTools;
+ 
+diff --git a/dotnet/test/common/DevTools/DevToolsPerformanceTests.cs b/dotnet/test/common/DevTools/DevToolsPerformanceTests.cs
+index 5d635ad..5b6f2c3 100644
+--- a/dotnet/test/common/DevTools/DevToolsPerformanceTests.cs
++++ b/dotnet/test/common/DevTools/DevToolsPerformanceTests.cs
+@@ -19,7 +19,7 @@
+ 
+ using System.Threading.Tasks;
+ using NUnit.Framework;
+-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V144;
++using CurrentCdpVersion = OpenQA.Selenium.DevTools.V145;
+ 
+ namespace OpenQA.Selenium.DevTools;
+ 
+diff --git a/dotnet/test/common/DevTools/DevToolsProfilerTests.cs b/dotnet/test/common/DevTools/DevToolsProfilerTests.cs
+index 9ac94b8..a0ad034 100644
+--- a/dotnet/test/common/DevTools/DevToolsProfilerTests.cs
++++ b/dotnet/test/common/DevTools/DevToolsProfilerTests.cs
+@@ -21,7 +21,7 @@
+ using System.Threading;
+ using System.Threading.Tasks;
+ using NUnit.Framework;
+-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V144;
++using CurrentCdpVersion = OpenQA.Selenium.DevTools.V145;
+ 
+ namespace OpenQA.Selenium.DevTools;
+ 
+diff --git a/dotnet/test/common/DevTools/DevToolsSecurityTests.cs b/dotnet/test/common/DevTools/DevToolsSecurityTests.cs
+index 9a1d749..bdc2c3f 100644
+--- a/dotnet/test/common/DevTools/DevToolsSecurityTests.cs
++++ b/dotnet/test/common/DevTools/DevToolsSecurityTests.cs
+@@ -22,7 +22,7 @@
+ using System.Threading.Tasks;
+ using NUnit.Framework;
+ using OpenQA.Selenium.Environment;
+-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V144;
++using CurrentCdpVersion = OpenQA.Selenium.DevTools.V145;
+ 
+ namespace OpenQA.Selenium.DevTools;
+ 
+diff --git a/dotnet/test/common/DevTools/DevToolsTabsTests.cs b/dotnet/test/common/DevTools/DevToolsTabsTests.cs
+index 4975b3a..8ec03fe 100644
+--- a/dotnet/test/common/DevTools/DevToolsTabsTests.cs
++++ b/dotnet/test/common/DevTools/DevToolsTabsTests.cs
+@@ -19,7 +19,7 @@
+ 
+ using System.Threading.Tasks;
+ using NUnit.Framework;
+-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V144;
++using CurrentCdpVersion = OpenQA.Selenium.DevTools.V145;
+ 
+ namespace OpenQA.Selenium.DevTools;
+ 
+diff --git a/dotnet/test/common/DevTools/DevToolsTargetTests.cs b/dotnet/test/common/DevTools/DevToolsTargetTests.cs
+index 5c80b73..3ea36a8 100644
+--- a/dotnet/test/common/DevTools/DevToolsTargetTests.cs
++++ b/dotnet/test/common/DevTools/DevToolsTargetTests.cs
+@@ -22,14 +22,14 @@
+ using System.Threading.Tasks;
+ using NUnit.Framework;
+ using OpenQA.Selenium.Environment;
+-using CurrentCdpVersion = OpenQA.Selenium.DevTools.V144;
++using CurrentCdpVersion = OpenQA.Selenium.DevTools.V145;
+ 
+ namespace OpenQA.Selenium.DevTools;
+ 
+ [TestFixture]
+ public class DevToolsTargetTests : DevToolsTestFixture
+ {
+-    private const int id = 144;
++    private const int id = 145;
+ 
+     [Test]
+     [IgnoreBrowser(Selenium.Browser.IE, "IE does not support Chrome DevTools Protocol")]
+diff --git a/java/src/org/openqa/selenium/devtools/v142/BUILD.bazel b/java/src/org/openqa/selenium/devtools/v145/BUILD.bazel
+similarity index 98%
+rename from java/src/org/openqa/selenium/devtools/v142/BUILD.bazel
+rename to java/src/org/openqa/selenium/devtools/v145/BUILD.bazel
+index 8f0e0e9..09605c4 100644
+--- a/java/src/org/openqa/selenium/devtools/v142/BUILD.bazel
++++ b/java/src/org/openqa/selenium/devtools/v145/BUILD.bazel
+@@ -2,7 +2,7 @@ load("//common:defs.bzl", "copy_file")
+ load("//java:defs.bzl", "java_export", "java_library")
+ load("//java:version.bzl", "SE_VERSION")
+ 
+-cdp_version = "v142"
++cdp_version = "v145"
+ 
+ java_export(
+     name = cdp_version,
+diff --git a/java/src/org/openqa/selenium/devtools/v142/v142CdpInfo.java b/java/src/org/openqa/selenium/devtools/v145/v145CdpInfo.java
+similarity index 86%
+rename from java/src/org/openqa/selenium/devtools/v142/v142CdpInfo.java
+rename to java/src/org/openqa/selenium/devtools/v145/v145CdpInfo.java
+index cc19dcc..df7658e 100644
+--- a/java/src/org/openqa/selenium/devtools/v142/v142CdpInfo.java
++++ b/java/src/org/openqa/selenium/devtools/v145/v145CdpInfo.java
+@@ -15,15 +15,15 @@
+ // specific language governing permissions and limitations
+ // under the License.
+ 
+-package org.openqa.selenium.devtools.v142;
++package org.openqa.selenium.devtools.v145;
+ 
+ import com.google.auto.service.AutoService;
+ import org.openqa.selenium.devtools.CdpInfo;
+ 
+ @AutoService(CdpInfo.class)
+-public class v142CdpInfo extends CdpInfo {
++public class v145CdpInfo extends CdpInfo {
+ 
+-  public v142CdpInfo() {
+-    super(142, v142Domains::new);
++  public v145CdpInfo() {
++    super(145, v145Domains::new);
+   }
+ }
+diff --git a/java/src/org/openqa/selenium/devtools/v142/v142Domains.java b/java/src/org/openqa/selenium/devtools/v145/v145Domains.java
+similarity index 77%
+rename from java/src/org/openqa/selenium/devtools/v142/v142Domains.java
+rename to java/src/org/openqa/selenium/devtools/v145/v145Domains.java
+index a1b78c2..488a0e2 100644
+--- a/java/src/org/openqa/selenium/devtools/v142/v142Domains.java
++++ b/java/src/org/openqa/selenium/devtools/v145/v145Domains.java
+@@ -15,7 +15,7 @@
+ // specific language governing permissions and limitations
+ // under the License.
+ 
+-package org.openqa.selenium.devtools.v142;
++package org.openqa.selenium.devtools.v145;
+ 
+ import org.openqa.selenium.devtools.DevTools;
+ import org.openqa.selenium.devtools.idealized.Domains;
+@@ -26,21 +26,21 @@
+ import org.openqa.selenium.devtools.idealized.target.Target;
+ import org.openqa.selenium.internal.Require;
+ 
+-public class v142Domains implements Domains {
++public class v145Domains implements Domains {
+ 
+-  private final v142Javascript js;
+-  private final v142Events events;
+-  private final v142Log log;
+-  private final v142Network network;
+-  private final v142Target target;
++  private final v145Javascript js;
++  private final v145Events events;
++  private final v145Log log;
++  private final v145Network network;
++  private final v145Target target;
+ 
+-  public v142Domains(DevTools devtools) {
++  public v145Domains(DevTools devtools) {
+     Require.nonNull("DevTools", devtools);
+-    events = new v142Events(devtools);
+-    js = new v142Javascript(devtools);
+-    log = new v142Log();
+-    network = new v142Network(devtools);
+-    target = new v142Target();
++    events = new v145Events(devtools);
++    js = new v145Javascript(devtools);
++    log = new v145Log();
++    network = new v145Network(devtools);
++    target = new v145Target();
+   }
+ 
+   @Override
+diff --git a/java/src/org/openqa/selenium/devtools/v142/v142Events.java b/java/src/org/openqa/selenium/devtools/v145/v145Events.java
+similarity index 86%
+rename from java/src/org/openqa/selenium/devtools/v142/v142Events.java
+rename to java/src/org/openqa/selenium/devtools/v145/v145Events.java
+index 2b7634a..8077267 100644
+--- a/java/src/org/openqa/selenium/devtools/v142/v142Events.java
++++ b/java/src/org/openqa/selenium/devtools/v145/v145Events.java
+@@ -15,7 +15,7 @@
+ // specific language governing permissions and limitations
+ // under the License.
+ 
+-package org.openqa.selenium.devtools.v142;
++package org.openqa.selenium.devtools.v145;
+ 
+ import java.time.Instant;
+ import java.util.List;
+@@ -28,15 +28,15 @@
+ import org.openqa.selenium.devtools.events.ConsoleEvent;
+ import org.openqa.selenium.devtools.idealized.Events;
+ import org.openqa.selenium.devtools.idealized.runtime.model.RemoteObject;
+-import org.openqa.selenium.devtools.v142.runtime.Runtime;
+-import org.openqa.selenium.devtools.v142.runtime.model.ConsoleAPICalled;
+-import org.openqa.selenium.devtools.v142.runtime.model.ExceptionDetails;
+-import org.openqa.selenium.devtools.v142.runtime.model.ExceptionThrown;
+-import org.openqa.selenium.devtools.v142.runtime.model.StackTrace;
++import org.openqa.selenium.devtools.v145.runtime.Runtime;
++import org.openqa.selenium.devtools.v145.runtime.model.ConsoleAPICalled;
++import org.openqa.selenium.devtools.v145.runtime.model.ExceptionDetails;
++import org.openqa.selenium.devtools.v145.runtime.model.ExceptionThrown;
++import org.openqa.selenium.devtools.v145.runtime.model.StackTrace;
+ 
+-public class v142Events extends Events<ConsoleAPICalled, ExceptionThrown> {
++public class v145Events extends Events<ConsoleAPICalled, ExceptionThrown> {
+ 
+-  public v142Events(DevTools devtools) {
++  public v145Events(DevTools devtools) {
+     super(devtools);
+   }
+ 
+@@ -77,7 +77,7 @@ protected ConsoleEvent toConsoleEvent(ConsoleAPICalled event) {
+   protected JavascriptException toJsException(ExceptionThrown event) {
+     ExceptionDetails details = event.getExceptionDetails();
+     Optional<StackTrace> maybeTrace = details.getStackTrace();
+-    Optional<org.openqa.selenium.devtools.v142.runtime.model.RemoteObject> maybeException =
++    Optional<org.openqa.selenium.devtools.v145.runtime.model.RemoteObject> maybeException =
+         details.getException();
+ 
+     String message =
+diff --git a/java/src/org/openqa/selenium/devtools/v142/v142Javascript.java b/java/src/org/openqa/selenium/devtools/v145/v145Javascript.java
+similarity index 85%
+rename from java/src/org/openqa/selenium/devtools/v142/v142Javascript.java
+rename to java/src/org/openqa/selenium/devtools/v145/v145Javascript.java
+index 8a0c5d9..41b837a 100644
+--- a/java/src/org/openqa/selenium/devtools/v142/v142Javascript.java
++++ b/java/src/org/openqa/selenium/devtools/v145/v145Javascript.java
+@@ -15,21 +15,21 @@
+ // specific language governing permissions and limitations
+ // under the License.
+ 
+-package org.openqa.selenium.devtools.v142;
++package org.openqa.selenium.devtools.v145;
+ 
+ import java.util.Optional;
+ import org.openqa.selenium.devtools.Command;
+ import org.openqa.selenium.devtools.DevTools;
+ import org.openqa.selenium.devtools.Event;
+ import org.openqa.selenium.devtools.idealized.Javascript;
+-import org.openqa.selenium.devtools.v142.page.Page;
+-import org.openqa.selenium.devtools.v142.page.model.ScriptIdentifier;
+-import org.openqa.selenium.devtools.v142.runtime.Runtime;
+-import org.openqa.selenium.devtools.v142.runtime.model.BindingCalled;
++import org.openqa.selenium.devtools.v145.page.Page;
++import org.openqa.selenium.devtools.v145.page.model.ScriptIdentifier;
++import org.openqa.selenium.devtools.v145.runtime.Runtime;
++import org.openqa.selenium.devtools.v145.runtime.model.BindingCalled;
+ 
+-public class v142Javascript extends Javascript<ScriptIdentifier, BindingCalled> {
++public class v145Javascript extends Javascript<ScriptIdentifier, BindingCalled> {
+ 
+-  public v142Javascript(DevTools devtools) {
++  public v145Javascript(DevTools devtools) {
+     super(devtools);
+   }
+ 
+diff --git a/java/src/org/openqa/selenium/devtools/v142/v142Log.java b/java/src/org/openqa/selenium/devtools/v145/v145Log.java
+similarity index 89%
+rename from java/src/org/openqa/selenium/devtools/v142/v142Log.java
+rename to java/src/org/openqa/selenium/devtools/v145/v145Log.java
+index 6f8083f..4b0cb5f 100644
+--- a/java/src/org/openqa/selenium/devtools/v142/v142Log.java
++++ b/java/src/org/openqa/selenium/devtools/v145/v145Log.java
+@@ -15,19 +15,19 @@
+ // specific language governing permissions and limitations
+ // under the License.
+ 
+-package org.openqa.selenium.devtools.v142;
++package org.openqa.selenium.devtools.v145;
+ 
+ import java.util.function.Function;
+ import java.util.logging.Level;
+ import org.openqa.selenium.devtools.Command;
+ import org.openqa.selenium.devtools.ConverterFunctions;
+ import org.openqa.selenium.devtools.Event;
+-import org.openqa.selenium.devtools.v142.log.Log;
+-import org.openqa.selenium.devtools.v142.log.model.LogEntry;
+-import org.openqa.selenium.devtools.v142.runtime.model.Timestamp;
++import org.openqa.selenium.devtools.v145.log.Log;
++import org.openqa.selenium.devtools.v145.log.model.LogEntry;
++import org.openqa.selenium.devtools.v145.runtime.model.Timestamp;
+ import org.openqa.selenium.json.JsonInput;
+ 
+-public class v142Log implements org.openqa.selenium.devtools.idealized.log.Log {
++public class v145Log implements org.openqa.selenium.devtools.idealized.log.Log {
+ 
+   @Override
+   public Command<Void> enable() {
+diff --git a/java/src/org/openqa/selenium/devtools/v142/v142Network.java b/java/src/org/openqa/selenium/devtools/v145/v145Network.java
+similarity index 88%
+rename from java/src/org/openqa/selenium/devtools/v142/v142Network.java
+rename to java/src/org/openqa/selenium/devtools/v145/v145Network.java
+index f063928..2e916b0 100644
+--- a/java/src/org/openqa/selenium/devtools/v142/v142Network.java
++++ b/java/src/org/openqa/selenium/devtools/v145/v145Network.java
+@@ -15,7 +15,7 @@
+ // specific language governing permissions and limitations
+ // under the License.
+ 
+-package org.openqa.selenium.devtools.v142;
++package org.openqa.selenium.devtools.v145;
+ 
+ import static java.net.HttpURLConnection.HTTP_OK;
+ 
+@@ -35,40 +35,40 @@
+ import org.openqa.selenium.devtools.DevToolsException;
+ import org.openqa.selenium.devtools.Event;
+ import org.openqa.selenium.devtools.idealized.Network;
+-import org.openqa.selenium.devtools.v142.fetch.Fetch;
+-import org.openqa.selenium.devtools.v142.fetch.model.AuthChallengeResponse;
+-import org.openqa.selenium.devtools.v142.fetch.model.AuthRequired;
+-import org.openqa.selenium.devtools.v142.fetch.model.HeaderEntry;
+-import org.openqa.selenium.devtools.v142.fetch.model.RequestPattern;
+-import org.openqa.selenium.devtools.v142.fetch.model.RequestPaused;
+-import org.openqa.selenium.devtools.v142.fetch.model.RequestStage;
+-import org.openqa.selenium.devtools.v142.network.model.Request;
++import org.openqa.selenium.devtools.v145.fetch.Fetch;
++import org.openqa.selenium.devtools.v145.fetch.model.AuthChallengeResponse;
++import org.openqa.selenium.devtools.v145.fetch.model.AuthRequired;
++import org.openqa.selenium.devtools.v145.fetch.model.HeaderEntry;
++import org.openqa.selenium.devtools.v145.fetch.model.RequestPattern;
++import org.openqa.selenium.devtools.v145.fetch.model.RequestPaused;
++import org.openqa.selenium.devtools.v145.fetch.model.RequestStage;
++import org.openqa.selenium.devtools.v145.network.model.Request;
+ import org.openqa.selenium.internal.Either;
+ import org.openqa.selenium.remote.http.HttpRequest;
+ import org.openqa.selenium.remote.http.HttpResponse;
+ 
+-public class v142Network extends Network<AuthRequired, RequestPaused> {
++public class v145Network extends Network<AuthRequired, RequestPaused> {
+ 
+-  private static final Logger LOG = Logger.getLogger(v142Network.class.getName());
++  private static final Logger LOG = Logger.getLogger(v145Network.class.getName());
+ 
+-  public v142Network(DevTools devTools) {
++  public v145Network(DevTools devTools) {
+     super(devTools);
+   }
+ 
+   @Override
+   protected Command<Void> setUserAgentOverride(UserAgent userAgent) {
+-    return org.openqa.selenium.devtools.v142.network.Network.setUserAgentOverride(
++    return org.openqa.selenium.devtools.v145.network.Network.setUserAgentOverride(
+         userAgent.userAgent(), userAgent.acceptLanguage(), userAgent.platform(), Optional.empty());
+   }
+ 
+   @Override
+   protected Command<Void> enableNetworkCaching() {
+-    return org.openqa.selenium.devtools.v142.network.Network.setCacheDisabled(false);
++    return org.openqa.selenium.devtools.v145.network.Network.setCacheDisabled(false);
+   }
+ 
+   @Override
+   protected Command<Void> disableNetworkCaching() {
+-    return org.openqa.selenium.devtools.v142.network.Network.setCacheDisabled(true);
++    return org.openqa.selenium.devtools.v145.network.Network.setCacheDisabled(true);
+   }
+ 
+   @Override
+diff --git a/java/src/org/openqa/selenium/devtools/v142/v142Target.java b/java/src/org/openqa/selenium/devtools/v145/v145Target.java
+similarity index 83%
+rename from java/src/org/openqa/selenium/devtools/v142/v142Target.java
+rename to java/src/org/openqa/selenium/devtools/v145/v145Target.java
+index d8afb48..ffd4fc9 100644
+--- a/java/src/org/openqa/selenium/devtools/v142/v142Target.java
++++ b/java/src/org/openqa/selenium/devtools/v145/v145Target.java
+@@ -15,7 +15,7 @@
+ // specific language governing permissions and limitations
+ // under the License.
+ 
+-package org.openqa.selenium.devtools.v142;
++package org.openqa.selenium.devtools.v145;
+ 
+ import java.util.List;
+ import java.util.Map;
+@@ -28,21 +28,21 @@
+ import org.openqa.selenium.devtools.idealized.browser.model.BrowserContextID;
+ import org.openqa.selenium.devtools.idealized.target.model.SessionID;
+ import org.openqa.selenium.devtools.idealized.target.model.TargetID;
+-import org.openqa.selenium.devtools.v142.target.Target;
+-import org.openqa.selenium.devtools.v142.target.model.TargetInfo;
++import org.openqa.selenium.devtools.v145.target.Target;
++import org.openqa.selenium.devtools.v145.target.model.TargetInfo;
+ import org.openqa.selenium.json.JsonInput;
+ import org.openqa.selenium.json.TypeToken;
+ 
+-public class v142Target implements org.openqa.selenium.devtools.idealized.target.Target {
++public class v145Target implements org.openqa.selenium.devtools.idealized.target.Target {
+ 
+   @Override
+   public Command<Void> detachFromTarget(
+       Optional<SessionID> sessionId, Optional<TargetID> targetId) {
+     return Target.detachFromTarget(
+         sessionId.map(
+-            id -> new org.openqa.selenium.devtools.v142.target.model.SessionID(id.toString())),
++            id -> new org.openqa.selenium.devtools.v145.target.model.SessionID(id.toString())),
+         targetId.map(
+-            id -> new org.openqa.selenium.devtools.v142.target.model.TargetID(id.toString())));
++            id -> new org.openqa.selenium.devtools.v145.target.model.TargetID(id.toString())));
+   }
+ 
+   @Override
+@@ -74,19 +74,19 @@ public Command<Void> detachFromTarget(
+ 
+   @Override
+   public Command<SessionID> attachToTarget(TargetID targetId) {
+-    Function<JsonInput, org.openqa.selenium.devtools.v142.target.model.SessionID> mapper =
++    Function<JsonInput, org.openqa.selenium.devtools.v145.target.model.SessionID> mapper =
+         ConverterFunctions.map(
+-            "sessionId", org.openqa.selenium.devtools.v142.target.model.SessionID.class);
++            "sessionId", org.openqa.selenium.devtools.v145.target.model.SessionID.class);
+ 
+     return new Command<>(
+         "Target.attachToTarget",
+         Map.of(
+             "targetId",
+-            new org.openqa.selenium.devtools.v142.target.model.TargetID(targetId.toString()),
++            new org.openqa.selenium.devtools.v145.target.model.TargetID(targetId.toString()),
+             "flatten",
+             true),
+         input -> {
+-          org.openqa.selenium.devtools.v142.target.model.SessionID id = mapper.apply(input);
++          org.openqa.selenium.devtools.v145.target.model.SessionID id = mapper.apply(input);
+           return new SessionID(id.toString());
+         });
+   }
+@@ -101,9 +101,9 @@ public Event<TargetID> detached() {
+     return new Event<>(
+         "Target.detachedFromTarget",
+         input -> {
+-          Function<JsonInput, org.openqa.selenium.devtools.v142.target.model.TargetID> converter =
++          Function<JsonInput, org.openqa.selenium.devtools.v145.target.model.TargetID> converter =
+               ConverterFunctions.map(
+-                  "targetId", org.openqa.selenium.devtools.v142.target.model.TargetID.class);
++                  "targetId", org.openqa.selenium.devtools.v145.target.model.TargetID.class);
+           return new TargetID(converter.apply(input).toString());
+         });
+   }
+diff --git a/java/src/org/openqa/selenium/devtools/versions.bzl b/java/src/org/openqa/selenium/devtools/versions.bzl
+index a64d32b..4be3300 100644
+--- a/java/src/org/openqa/selenium/devtools/versions.bzl
++++ b/java/src/org/openqa/selenium/devtools/versions.bzl
+@@ -1,7 +1,7 @@
+ CDP_VERSIONS = [
+     "v143",
+     "v144",
+-    "v142",
++    "v145",
+ ]
+ 
+ CDP_DEPS = ["//java/src/org/openqa/selenium/devtools/%s" % v for v in CDP_VERSIONS]
+diff --git a/javascript/selenium-webdriver/BUILD.bazel b/javascript/selenium-webdriver/BUILD.bazel
+index bbd820d..aefd49c 100644
+--- a/javascript/selenium-webdriver/BUILD.bazel
++++ b/javascript/selenium-webdriver/BUILD.bazel
+@@ -18,7 +18,7 @@ VERSION = "4.41.0-nightly202601181916"
+ BROWSER_VERSIONS = [
+     "v143",
+     "v144",
+-    "v142",
++    "v145",
+ ]
+ 
+ js_library(
+diff --git a/py/BUILD.bazel b/py/BUILD.bazel
+index cec1553..8a22495 100644
+--- a/py/BUILD.bazel
++++ b/py/BUILD.bazel
+@@ -74,7 +74,7 @@ SE_VERSION = "4.41.0.202601181916"
+ BROWSER_VERSIONS = [
+     "v143",
+     "v144",
+-    "v142",
++    "v145",
+ ]
+ 
+ TEST_DEPS = [
+diff --git a/rake_tasks/java.rake b/rake_tasks/java.rake
+index fe0ae38..27236b0 100644
+--- a/rake_tasks/java.rake
++++ b/rake_tasks/java.rake
+@@ -10,7 +10,7 @@ JAVA_RELEASE_TARGETS = %w[
+   //java/src/org/openqa/selenium/chromium:chromium.publish
+   //java/src/org/openqa/selenium/devtools/v143:v143.publish
+   //java/src/org/openqa/selenium/devtools/v144:v144.publish
+-  //java/src/org/openqa/selenium/devtools/v142:v142.publish
++  //java/src/org/openqa/selenium/devtools/v145:v145.publish
+   //java/src/org/openqa/selenium/edge:edge.publish
+   //java/src/org/openqa/selenium/firefox:firefox.publish
+   //java/src/org/openqa/selenium/grid/sessionmap/jdbc:jdbc.publish
+diff --git a/rb/lib/selenium/devtools/BUILD.bazel b/rb/lib/selenium/devtools/BUILD.bazel
+index 43ce582..af8c62f 100644
+--- a/rb/lib/selenium/devtools/BUILD.bazel
++++ b/rb/lib/selenium/devtools/BUILD.bazel
+@@ -6,7 +6,7 @@ package(default_visibility = ["//rb:__subpackages__"])
+ CDP_VERSIONS = [
+     "v143",
+     "v144",
+-    "v142",
++    "v145",
+ ]
+ 
+ rb_library(
+diff --git a/rb/lib/selenium/devtools/version.rb b/rb/lib/selenium/devtools/version.rb
+index 341ca3a..a197e25 100644
+--- a/rb/lib/selenium/devtools/version.rb
++++ b/rb/lib/selenium/devtools/version.rb
+@@ -19,6 +19,6 @@
+ 
+ module Selenium
+   module DevTools
+-    VERSION = '0.144.0'
++    VERSION = '0.145.0'
+   end # DevTools
+ end # Selenium
