@@ -1,3 +1,6 @@
+Selenium 4.41.0.202601181916
+
+
 Selenium 4.40.0
 * Properly verify Selenium Manager exists (#16711)
 * Remove deprecated FTP proxy support (#16721)
