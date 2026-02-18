@@ -1,0 +1,149 @@
+// Licensed to the Software Freedom Conservancy (SFC) under one
+// or more contributor license agreements.  See the NOTICE file
+// distributed with this work for additional information
+// regarding copyright ownership.  The SFC licenses this file
+// to you under the Apache License, Version 2.0 (the
+// "License"); you may not use this file except in compliance
+// with the License.  You may obtain a copy of the License at
+//
+//   http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+/**
+ * Public API for WebDriver Atoms TypeScript library.
+ *
+ * This module provides the complete public API for WebDriver atoms,
+ * combining script execution and element manipulation into a unified interface.
+ */
+
+// ============================================================================
+// Phase 1: Script Execution
+// ============================================================================
+
+export { executeScript, executeAsyncScript, getWindow } from '../inject';
+export type { JsonWindow } from '../inject';
+
+// ============================================================================
+// Phase 2: Element Manipulation
+// ============================================================================
+
+// Element properties and manipulation
+export {
+    isSelected,
+    getLocation,
+    getLocationInView,
+    getText,
+    type as elementType,
+    Size,
+    Rect
+} from '../element';
+
+// Element attributes
+export {
+    get as attributeGet,
+    set as attributeSet,
+    remove as attributeRemove,
+    has as attributeHas
+} from '../attribute';
+
+// Element inputs and events
+export {
+    sendKeys,
+    click,
+    mouseMove,
+    mouseButtonDown,
+    mouseButtonUp,
+    doubleClick,
+    rightClick,
+    mouseClick
+} from '../inputs';
+
+// ============================================================================
+// Phase 4: Inject Wrappers (Advanced)
+// ============================================================================
+
+// Script execution with serialized window support
+export {
+    executeScript as injectedExecuteScript,
+    executeAsyncScript as injectedExecuteAsyncScript,
+    getWindow as getInjectedWindow,
+    WINDOW_KEY,
+    type SerializedWindow
+} from '../inject/execute_script';
+
+// Element actions
+export {
+    type as injectedType,
+    submit,
+    clear as injectedClear,
+    click as injectedClick,
+    doubleClick as injectedDoubleClick,
+    rightClick as injectedRightClick,
+    type JsonElement,
+    type JsonWindow as JsonWindowAlias
+} from '../inject/action';
+
+// DOM queries
+export {
+    getText as injectedGetText,
+    isSelected as injectedIsSelected,
+    getTopLeftCoordinates,
+    getAttribute as injectedGetAttribute,
+    isDisplayed,
+    getSize,
+    type Coordinate
+} from '../inject/dom';
+
+// Element finding
+export {
+    findElement,
+    findElements,
+    type Strategy
+} from '../inject/find_element';
+
+// Frame navigation
+export {
+    findFrameByIdOrName,
+    activeElement,
+    parentFrame,
+    findFrameByIndex
+} from '../inject/frame';
+
+// ============================================================================
+// Export namespace for convenience
+// ============================================================================
+
+/**
+ * Injected element operations.
+ */
+export * as InjectedElement from '../inject/action';
+
+/**
+ * Injected DOM queries.
+ */
+export * as InjectedDOM from '../inject/dom';
+
+/**
+ * Frame navigation operations.
+ */
+export * as Frames from '../inject/frame';
+
+// ============================================================================
+// Phase 6: Element Locators
+// ============================================================================
+
+export {
+    add as addLocatorStrategy,
+    type LocatorStrategy
+} from '../locators';
+
+/**
+ * Element locator strategies and finder functions.
+ */
+export * as Locators from '../locators';
