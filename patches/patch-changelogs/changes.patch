@@ -1,0 +1,71 @@
+diff --git a/dotnet/CHANGELOG b/dotnet/CHANGELOG
+index 8b14b9a..5180270 100644
+--- a/dotnet/CHANGELOG
++++ b/dotnet/CHANGELOG
+@@ -1,3 +1,7 @@
++v4.41.0-nightly202601181916
++======
++
++
+ v4.40.0
+ ======
+ * [bidi] Support SetScreenSettingsOverrideAsync method in Emulation module (#16704)
+diff --git a/java/CHANGELOG b/java/CHANGELOG
+index 8dabd67..8df3137 100644
+--- a/java/CHANGELOG
++++ b/java/CHANGELOG
+@@ -1,3 +1,7 @@
++v4.41.0-SNAPSHOT
++======
++
++
+ v4.40.0
+ ======
+ * [BiDi] implement `emulation.setScreenOrientationOverride` (#16705)
+diff --git a/javascript/selenium-webdriver/CHANGES.md b/javascript/selenium-webdriver/CHANGES.md
+index a4f3bfc..b60934f 100644
+--- a/javascript/selenium-webdriver/CHANGES.md
++++ b/javascript/selenium-webdriver/CHANGES.md
+@@ -1,3 +1,7 @@
++## 4.41.0-nightly202601181916
++
++
++
+ ## 4.40.0
+ 
+ - fix JS tests on RBE (#16777)
+diff --git a/py/CHANGES b/py/CHANGES
+index c5c7f49..ca2a70b 100644
+--- a/py/CHANGES
++++ b/py/CHANGES
+@@ -1,3 +1,6 @@
++Selenium 4.41.0.202601181916
++
++
+ Selenium 4.40.0
+ * Properly verify Selenium Manager exists (#16711)
+ * Remove deprecated FTP proxy support (#16721)
+diff --git a/rb/CHANGES b/rb/CHANGES
+index a8ca584..cfd3e20 100644
+--- a/rb/CHANGES
++++ b/rb/CHANGES
+@@ -1,3 +1,7 @@
++4.41.0.nightly (2026-02-17)
++=========================
++
++
+ 4.40.0 (2026-01-18)
+ =========================
+ * add synchronization and error handling for socket interactions (#16487)
+diff --git a/rust/CHANGELOG.md b/rust/CHANGELOG.md
+index ed53ac3..fc89362 100644
+--- a/rust/CHANGELOG.md
++++ b/rust/CHANGELOG.md
+@@ -1,3 +1,7 @@
++0.4.41-nightly
++======
++
++
+ 0.4.40
+ ======
+ * fix support for Edge beta versions on Windows (#16806)
